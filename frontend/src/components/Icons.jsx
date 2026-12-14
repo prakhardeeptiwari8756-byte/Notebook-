@@ -22,3 +22,4 @@ export const EraserIcon = (p) => <Svg {...p}><path d="M8 20h12M5 15l9-9 5 5-9 9H
 export const LassoIcon = (p) => <Svg {...p} strokeDasharray="3 3"><ellipse cx="12" cy="10" rx="8" ry="6" /></Svg>
 export const UndoIcon = (p) => <Svg {...p}><path d="M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2" /></Svg>
 export const SparkIcon = (p) => <Svg {...p}><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" /></Svg>
+export const TrashIcon = (p) => <Svg {...p}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></Svg>

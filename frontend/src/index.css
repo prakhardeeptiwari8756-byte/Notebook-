@@ -83,3 +83,29 @@ button { font: inherit; }
 .status.bad { color: #b91c1c; }
 .row-btns { display: flex; gap: 8px; }
 .row-btns .btn { flex: 1; }
+
+/* Day 2: notebooks, pages, saving */
+.crumbs { display: flex; align-items: center; gap: 4px; }
+.title-input { font: inherit; font-weight: 600; color: var(--ink); border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; width: 180px; background: transparent; }
+.title-input:hover { border-color: var(--line); }
+.title-input:focus { outline: none; border-color: var(--blue); background: #fff; }
+.save { font-size: 12px; margin-left: 6px; color: var(--muted); }
+.save.saved { color: var(--green); }
+.save.error { color: #b45309; }
+.lab { display: flex; align-items: center; }
+.mini { margin-left: auto; width: 22px; height: 22px; border: none; border-radius: 6px; background: transparent; color: #6b7280; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.mini:hover { background: #eef0f3; color: var(--ink); }
+button.nb { width: 100%; border: none; background: transparent; cursor: pointer; color: var(--ink); text-align: left; }
+button.nb:hover { background: #f4f6f8; }
+.pages { margin: 2px 0 6px 22px; border-left: 1.5px solid var(--line); padding-left: 8px; }
+.pg { height: 32px; display: flex; align-items: center; padding: 0 4px 0 10px; border-radius: 7px; font-size: 13px; color: #4b5563; cursor: pointer; }
+.pg:hover { background: #f4f6f8; }
+.pg.on { background: var(--blue-soft); color: var(--blue); font-weight: 600; }
+.pg-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg .del { visibility: hidden; }
+.pg:hover .del { visibility: visible; }
+.nb-input { width: 100%; height: 36px; border: 1px solid var(--blue); border-radius: 8px; padding: 0 10px; font: inherit; font-size: 14px; outline: none; }
+.tip b.ok { color: var(--green); }
+.paper.loading { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; }
+.center { position: relative; }
+.banner { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 500; background: #fff7e6; color: #8a4b00; border: 1px solid #f5d08a; padding: 8px 14px; border-radius: 10px; font-size: 13px; cursor: pointer; }

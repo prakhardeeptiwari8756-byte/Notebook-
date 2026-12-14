@@ -1,4 +1,6 @@
-import { CalendarIcon, CardsIcon, ChatIcon, LibraryIcon, MoonIcon, WriteIcon } from './Icons'
+import { useState } from 'react'
+import { CalendarIcon, CardsIcon, ChatIcon, LibraryIcon, MoonIcon, PlusIcon, TrashIcon, WriteIcon } from './Icons'
+import PenCheck from './PenCheck'
 
 const NAV = [
   { label: 'Write', icon: WriteIcon, active: true },
@@ -9,7 +11,28 @@ const NAV = [
   { label: 'Review', icon: MoonIcon, pill: 'V3', purple: true },
 ]
 
-export default function Sidebar() {
+const DOTS = ['#2F5BEA', '#1F6B45', '#F08A4B', '#7C3AED', '#DB2777']
+
+export default function Sidebar({
+  notebooks,
+  notebookId,
+  pages,
+  pageId,
+  onOpenNotebook,
+  onNewNotebook,
+  onOpenPage,
+  onDeletePage,
+}) {
+  const [adding, setAdding] = useState(false)
+  const [name, setName] = useState('')
+
+  function submit(e) {
+    e.preventDefault()
+    if (name.trim()) onNewNotebook(name.trim())
+    setName('')
+    setAdding(false)
+  }
+
   return (
     <aside className="side">
       {NAV.map(({ label, icon: Icon, active, pill, purple }) => (
@@ -20,19 +43,60 @@ export default function Sidebar() {
         </div>
       ))}
 
-      <div className="lab">Notebooks</div>
-      <div className="nb current">
-        <span className="dot" style={{ background: '#2F5BEA' }} />
-        My notebook
-        <span className="cnt">1</span>
+      <div className="lab">
+        Notebooks
+        <button className="mini" title="New notebook" onClick={() => setAdding(true)}>
+          <PlusIcon size={14} />
+        </button>
       </div>
+      {notebooks.map((nb, i) => (
+        <div key={nb.id}>
+          <button
+            className={`nb ${nb.id === notebookId ? 'current' : ''}`}
+            onClick={() => onOpenNotebook(nb.id)}
+          >
+            <span className="dot" style={{ background: DOTS[i % DOTS.length] }} />
+            {nb.name}
+            <span className="cnt">{nb.page_count}</span>
+          </button>
+          {nb.id === notebookId && (
+            <div className="pages">
+              {pages.map((p) => (
+                <div key={p.id} className={`pg ${p.id === pageId ? 'on' : ''}`} onClick={() => onOpenPage(p.id)}>
+                  <span className="pg-title">{p.title}</span>
+                  {pages.length > 1 && (
+                    <button
+                      className="mini del"
+                      title="Delete page"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (window.confirm(`Delete "${p.title}"? This can't be undone.`)) onDeletePage(p.id)
+                      }}
+                    >
+                      <TrashIcon size={14} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+      {adding && (
+        <form onSubmit={submit}>
+          <input
+            className="nb-input"
+            autoFocus
+            placeholder="Notebook name, then Enter"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={submit}
+          />
+        </form>
+      )}
 
       <div className="grow" />
-      <div className="tip">
-        <b>Pen tablet tip</b>
-        <br />
-        When you write with a pen, Notebook switches to pen mode: the pen draws, and your mouse or fingers move the page.
-      </div>
+      <PenCheck />
     </aside>
   )
 }
