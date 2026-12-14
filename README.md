@@ -7,7 +7,7 @@ Built with **React + tldraw** (the page you write on), **Python FastAPI** (the b
 ## Progress (7 day MVP)
 
 - [x] **Day 1, Setup:** React app with tldraw, FastAPI hello world, Gemini key check
-- [ ] Day 2, Canvas: write with the pen tablet; save and load pages to SQLite
+- [x] **Day 2, Canvas:** write with the pen tablet; notebooks and pages saved in SQLite (autosave)
 - [ ] Day 3, Handwriting to text with Gemini
 - [ ] Day 4, Keyword search across pages
 - [ ] Day 5, AI day planner
@@ -19,11 +19,13 @@ Built with **React + tldraw** (the page you write on), **Python FastAPI** (the b
 ```
 backend/    FastAPI server (Python)
   app/main.py            the API routes
+  app/db.py              the SQLite database: notebooks and pages tables
+  app/pages.py           routes to list, create, save, load and delete pages
   app/ai/base.py         the AIProvider interface every AI engine follows
   app/ai/gemini_provider.py   the Gemini engine (default)
   .env.example           copy to .env and add your Gemini key
 frontend/   React + tldraw website
-  src/components/        TopBar, Sidebar, Canvas, RightPanel
+  src/components/        TopBar, Sidebar, Canvas, RightPanel, PenCheck
 ```
 
 ## Run it on your computer
@@ -77,6 +79,7 @@ pytest
 
 ## Notes
 
-- Pages are saved in your browser for now. Day 2 moves them to SQLite.
+- Pages are saved by the backend in `backend/notebook.db` (a SQLite file, created on first start). Back up that one file to keep your notes. The backend must be running for saving to work.
+- Pen tablet: the **Pen check** box in the sidebar shows whether the browser sees your pen as a pen (with pressure). On Windows, if it says "mouse", turn on Windows Ink in your tablet's driver settings.
 - tldraw runs free on localhost. To put the site online you need a free [tldraw hobby license key](https://tldraw.dev/get-a-license/hobby); put it in `frontend/.env` as `VITE_TLDRAW_LICENSE_KEY`.
 - If Gemini says the model is not found, change `GEMINI_MODEL` in `backend/.env` to a model listed in [Google's model list](https://ai.google.dev/gemini-api/docs/models).

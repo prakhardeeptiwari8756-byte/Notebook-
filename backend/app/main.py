@@ -1,12 +1,23 @@
 """Notebook backend. Start it with:  uvicorn app.main:app --reload"""
+from contextlib import asynccontextmanager
+
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from .ai import PLANNED, SUPPORTED, AIProvider, AIProviderError, get_provider
+from . import db
 from .config import settings
+from .pages import router as pages_router
 
-app = FastAPI(title="Notebook API", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db.init_db()   # runs once when the server starts: makes the tables if needed
+    yield
+
+
+app = FastAPI(title="Notebook API", version="0.2.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -14,6 +25,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(pages_router)   # notebooks and pages routes, see app/pages.py
 
 
 def provider_dep() -> AIProvider:
