@@ -1,0 +1,6 @@
+# Optional: ChromaDB as the vector store for "Ask your notebook".
+# Without it, Notebook keeps vectors in SQLite and works the same way.
+# ChromaDB needs onnxruntime, which may not have a build for the newest Python yet
+# (for example Python 3.15). If this install fails, just skip it.
+-r requirements.txt
+chromadb>=1.5

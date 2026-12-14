@@ -1,10 +1,11 @@
 from fastapi.testclient import TestClient
 
-from app.ai import AIProvider
-from app.main import app, provider_dep
+from app.ai.mock_provider import MockProvider
+from app.deps import provider_dep
+from app.main import app
 
 
-class FakeProvider(AIProvider):
+class FakeProvider(MockProvider):
     name = "fake"
 
     @property
@@ -17,11 +18,15 @@ class FakeProvider(AIProvider):
     def generate_text(self, prompt):
         return f"echo: {prompt}"
 
-    def read_handwriting(self, image_bytes, mime_type="image/png"):
-        return "typed text"
 
 
 client = TestClient(app)
+
+
+def setup_module():
+    from app import db
+
+    db.init_db()  # TestClient without "with" skips startup, so make the tables here
 
 
 def test_health():
@@ -44,4 +49,5 @@ def test_ai_hello_uses_provider_interface():
     finally:
         app.dependency_overrides.clear()
     assert r.status_code == 200
-    assert r.json() == {"provider": "fake", "model": "fake-1", "reply": "echo: hi"}
+    body = r.json()
+    assert (body["provider"], body["model"], body["reply"]) == ("fake", "fake-1", "echo: hi")

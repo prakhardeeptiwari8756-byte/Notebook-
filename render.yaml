@@ -1,0 +1,22 @@
+# Render "blueprint": tells Render how to run the backend (Day 7).
+# On render.com: New > Blueprint > pick this repo. Then add GEMINI_API_KEY in the dashboard.
+services:
+  - type: web
+    name: notebook-backend
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.1"
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false          # you type it in the Render dashboard; never in the repo
+      - key: FRONTEND_ORIGINS
+        sync: false          # your Vercel URL, e.g. https://notebook-yuvraj.vercel.app
+      - key: VECTOR_STORE
+        value: sqlite

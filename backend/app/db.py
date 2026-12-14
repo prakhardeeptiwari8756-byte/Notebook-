@@ -3,9 +3,16 @@
 SQLite is a whole SQL database stored in a single file (backend/notebook.db).
 There is no server to install. Python ships with the `sqlite3` module.
 
-Two tables:
-  notebooks  one row per notebook ("My notebook", "Physics", ...)
-  pages      one row per page; `drawing` holds the tldraw page as JSON text
+Tables (read SCHEMA below for every column):
+  notebooks   one row per notebook ("Physics", "Maths"...). A notebook = a subject.
+  pages       one row per page: the drawing (tldraw JSON) and its typed text
+  tasks       to-dos for a day, made by the day planner
+  plans       one timed plan per day (JSON from the AI)
+  flashcards  question/answer cards made from a page, with spaced-repetition fields
+  chunks      pieces of page text + their vectors, for "Ask your notebook"
+  study_log   seconds spent writing, per day and notebook (for weekly insight)
+  reviews     the evening review summary for each day
+  ai_calls    how long every AI call took (for your resume numbers)
 """
 import json
 import sqlite3
@@ -30,7 +37,82 @@ CREATE TABLE IF NOT EXISTS pages (
     created_at   TEXT    NOT NULL,
     updated_at   TEXT    NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS tasks (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    day               TEXT    NOT NULL,            -- 'YYYY-MM-DD'
+    title             TEXT    NOT NULL,
+    estimate_minutes  INTEGER NOT NULL DEFAULT 30,
+    deadline          TEXT,
+    priority          TEXT    NOT NULL DEFAULT 'medium',
+    done              INTEGER NOT NULL DEFAULT 0,  -- SQLite has no true/false: 0 or 1
+    carried_over      INTEGER NOT NULL DEFAULT 0,  -- how many times it was moved to the next day
+    moved_to          TEXT,                        -- set when the evening review moves it
+    created_at        TEXT    NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS plans (
+    day         TEXT PRIMARY KEY,
+    dump        TEXT NOT NULL,     -- what you typed in the task box
+    plan        TEXT NOT NULL,     -- JSON: {"blocks": [...], "advice": "..."}
+    created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS flashcards (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    page_id        INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+    question       TEXT    NOT NULL,
+    answer         TEXT    NOT NULL,
+    ease           REAL    NOT NULL DEFAULT 2.5,  -- how easy the card is for you (SM-2)
+    interval_days  INTEGER NOT NULL DEFAULT 0,    -- days until it shows again
+    reps           INTEGER NOT NULL DEFAULT 0,    -- right answers in a row
+    lapses         INTEGER NOT NULL DEFAULT 0,    -- times you got it wrong
+    due            TEXT    NOT NULL,              -- 'YYYY-MM-DD' when to show it next
+    created_at     TEXT    NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS chunks (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    page_id      INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+    chunk_index  INTEGER NOT NULL,
+    text         TEXT    NOT NULL,
+    embedding    TEXT    NOT NULL      -- JSON list of numbers (only used when ChromaDB is off)
+);
+
+CREATE TABLE IF NOT EXISTS study_log (
+    day          TEXT    NOT NULL,
+    notebook_id  INTEGER NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,
+    seconds      INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, notebook_id)
+);
+
+CREATE TABLE IF NOT EXISTS reviews (
+    day         TEXT PRIMARY KEY,
+    note        TEXT,
+    summary     TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_calls (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    feature     TEXT    NOT NULL,   -- 'handwriting', 'plan_day', 'ask'...
+    ms          INTEGER NOT NULL,   -- milliseconds the AI took
+    ok          INTEGER NOT NULL,   -- 1 worked, 0 failed
+    created_at  TEXT    NOT NULL
+);
 """
+
+# Columns added after Day 2. A database made on Day 2 doesn't have them yet,
+# so init_db adds any that are missing. This is a tiny "migration".
+NEW_COLUMNS = {
+    "pages": {
+        "text": "TEXT",            # typed text (from the AI, maybe corrected by you)
+        "ai_text": "TEXT",         # exactly what the AI read, to measure its accuracy
+        "converted_at": "TEXT",
+        "last_written_day": "TEXT",  # your local date when you last wrote on it
+        "text_checked": "INTEGER DEFAULT 0",  # 1 once you've read and fixed the AI's text
+    },
+}
 
 
 def now() -> str:
@@ -54,6 +136,11 @@ def init_db() -> None:
     """Create the tables if they don't exist, and a first notebook with one page."""
     with connect() as conn:
         conn.executescript(SCHEMA)
+        for table, columns in NEW_COLUMNS.items():
+            existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+            for name, kind in columns.items():
+                if name not in existing:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
         if conn.execute("SELECT COUNT(*) FROM notebooks").fetchone()[0] == 0:
             nb = create_notebook(conn, "My notebook")
             create_page(conn, nb["id"])
@@ -84,7 +171,10 @@ def create_notebook(conn, name: str, color: str = "#2F5BEA"):
 
 # ---------- pages ----------
 
-PAGE_SUMMARY = "SELECT id, notebook_id, title, created_at, updated_at FROM pages"
+PAGE_SUMMARY = (
+    "SELECT id, notebook_id, title, created_at, updated_at, converted_at, "
+    "text IS NOT NULL AND text != '' AS has_text FROM pages"
+)
 
 
 def list_pages(conn, notebook_id: int):
@@ -114,8 +204,10 @@ def create_page(conn, notebook_id: int, title: str | None = None):
     return get_page(conn, cur.lastrowid)
 
 
-def update_page(conn, page_id: int, title: str | None = None, drawing: dict | None = None):
-    """Change only what was sent: the title, the drawing, or both."""
+def update_page(conn, page_id: int, title: str | None = None, drawing: dict | None = None, text: str | None = None):
+    """Change only what was sent: the title, the drawing, the typed text, or several."""
+    if text is not None:
+        conn.execute("UPDATE pages SET text = ?, text_checked = 1 WHERE id = ?", (text, page_id))
     if title is not None:
         conn.execute("UPDATE pages SET title = ? WHERE id = ?", (title, page_id))
     if drawing is not None:
@@ -126,3 +218,30 @@ def update_page(conn, page_id: int, title: str | None = None, drawing: dict | No
 
 def delete_page(conn, page_id: int) -> bool:
     return conn.execute("DELETE FROM pages WHERE id = ?", (page_id,)).rowcount > 0
+
+
+def all_pages_with_text(conn):
+    """Every page, with its notebook's name, for search and "Ask your notebook"."""
+    rows = conn.execute(
+        """SELECT p.id, p.title, p.text, p.updated_at, p.notebook_id, n.name AS notebook
+           FROM pages p JOIN notebooks n ON n.id = p.notebook_id ORDER BY p.updated_at DESC"""
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def add_study_time(conn, day: str, notebook_id: int, seconds: int, page_id: int | None = None) -> None:
+    """Add seconds of writing to today's total for this notebook ("upsert")."""
+    if page_id:
+        conn.execute("UPDATE pages SET last_written_day = ? WHERE id = ?", (day, page_id))
+    conn.execute(
+        """INSERT INTO study_log (day, notebook_id, seconds) VALUES (?, ?, ?)
+           ON CONFLICT (day, notebook_id) DO UPDATE SET seconds = seconds + excluded.seconds""",
+        (day, notebook_id, seconds),
+    )
+
+
+def log_ai_call(feature: str, ms: int, ok: bool) -> None:
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO ai_calls (feature, ms, ok, created_at) VALUES (?, ?, ?, ?)", (feature, ms, int(ok), now())
+        )

@@ -2,18 +2,21 @@ import { useState } from 'react'
 import { CalendarIcon, CardsIcon, ChatIcon, LibraryIcon, MoonIcon, PlusIcon, TrashIcon, WriteIcon } from './Icons'
 import PenCheck from './PenCheck'
 
+// Each nav item switches the "view" in App.jsx.
 const NAV = [
-  { label: 'Write', icon: WriteIcon, active: true },
-  { label: 'Library', icon: LibraryIcon, pill: 'Day 4' },
-  { label: "Today's plan", icon: CalendarIcon, pill: 'Day 5' },
-  { label: 'Ask your notebook', icon: ChatIcon, pill: 'V2' },
-  { label: 'Flashcards', icon: CardsIcon, pill: 'V2' },
-  { label: 'Review', icon: MoonIcon, pill: 'V3', purple: true },
+  { id: 'write', label: 'Write', icon: WriteIcon },
+  { id: 'library', label: 'Library', icon: LibraryIcon },
+  { id: 'plan', label: "Today's plan", icon: CalendarIcon },
+  { id: 'ask', label: 'Ask your notebook', icon: ChatIcon },
+  { id: 'cards', label: 'Flashcards', icon: CardsIcon },
+  { id: 'review', label: 'Review & insights', icon: MoonIcon },
 ]
 
 const DOTS = ['#2F5BEA', '#1F6B45', '#F08A4B', '#7C3AED', '#DB2777']
 
 export default function Sidebar({
+  view,
+  onView,
   notebooks,
   notebookId,
   pages,
@@ -35,12 +38,11 @@ export default function Sidebar({
 
   return (
     <aside className="side">
-      {NAV.map(({ label, icon: Icon, active, pill, purple }) => (
-        <div key={label} className={`nav ${active ? 'on' : 'soon'}`}>
+      {NAV.map(({ id, label, icon: Icon }) => (
+        <button key={id} className={`nav ${view === id ? 'on' : ''}`} onClick={() => onView(id)}>
           <Icon />
           {label}
-          {pill && <span className={`pill ${purple ? 'purple' : 'blue'}`}>{pill}</span>}
-        </div>
+        </button>
       ))}
 
       <div className="lab">
@@ -62,8 +64,13 @@ export default function Sidebar({
           {nb.id === notebookId && (
             <div className="pages">
               {pages.map((p) => (
-                <div key={p.id} className={`pg ${p.id === pageId ? 'on' : ''}`} onClick={() => onOpenPage(p.id)}>
+                <div
+                  key={p.id}
+                  className={`pg ${p.id === pageId && view === 'write' ? 'on' : ''}`}
+                  onClick={() => onOpenPage(p.id)}
+                >
                   <span className="pg-title">{p.title}</span>
+                  {p.has_text ? <span className="has-text" title="Converted to text">T</span> : null}
                   {pages.length > 1 && (
                     <button
                       className="mini del"
