@@ -18,3 +18,5 @@ dist/
 # Editors and OS
 .DS_Store
 .idea/
+backend/eval/results/
+backend/chroma/

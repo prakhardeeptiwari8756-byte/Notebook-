@@ -1,14 +1,29 @@
-"""Notebook backend. Start it with:  uvicorn app.main:app --reload"""
+"""Notebook backend. Start it with:  uvicorn app.main:app --reload
+
+This file is the front door. It creates the FastAPI app, lets the frontend call it
+(CORS), creates the database on start, and plugs in one router per feature:
+
+  routes/pages.py       notebooks, pages, autosave, handwriting to text   (Days 2-3)
+  routes/search.py      keyword search and the library                    (Day 4)
+  routes/planner.py     AI day planner and tasks                          (Day 5)
+  routes/stats.py       AI timings, handwriting accuracy, days used        (Day 6)
+  routes/ask.py         "Ask your notebook" with RAG                      (V2)
+  routes/flashcards.py  auto flashcards with spaced repetition            (V2)
+  routes/explain.py     "Explain this" for a circled part                 (V3)
+  routes/review.py      evening review and weekly insight                 (V3)
+"""
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from .ai import PLANNED, SUPPORTED, AIProvider, AIProviderError, get_provider
 from . import db
+from .ai import PLANNED, SUPPORTED, AIProvider, AIProviderError, get_provider
 from .config import settings
-from .pages import router as pages_router
+from .deps import provider_dep
+from .routes import ask, explain, flashcards, pages, planner, review, search, stats
+from .services.timing import call_ai
 
 
 @asynccontextmanager
@@ -17,7 +32,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Notebook API", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Notebook API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -26,14 +41,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(pages_router)   # notebooks and pages routes, see app/pages.py
-
-
-def provider_dep() -> AIProvider:
-    try:
-        return get_provider()
-    except AIProviderError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+for module in (pages, search, planner, stats, ask, flashcards, explain, review):
+    app.include_router(module.router)
 
 
 @app.get("/api/health")
@@ -61,8 +70,7 @@ class AskRequest(BaseModel):
 @app.post("/api/ai/hello")
 def ai_hello(body: AskRequest, provider: AIProvider = Depends(provider_dep)):
     """Sends one small prompt to the AI engine to check the API key works."""
-    try:
-        reply = provider.generate_text(body.prompt)
-    except AIProviderError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    return {"provider": provider.name, "model": provider.model, "reply": reply}
+    reply, ms = call_ai("hello", provider.generate_text, body.prompt)
+    return {"provider": provider.name, "model": provider.model, "reply": reply, "ms": ms}
+
+

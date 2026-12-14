@@ -14,6 +14,15 @@ class Settings:
     ai_provider: str = field(default_factory=lambda: os.getenv("AI_PROVIDER", "gemini").strip().lower())
     gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", "").strip())
     gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip())
+    # Model used to turn notes into vectors for "Ask your notebook".
+    gemini_embed_model: str = field(
+        default_factory=lambda: os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001").strip()
+    )
+    # Where note vectors live: "auto" uses ChromaDB if it is installed, else SQLite.
+    vector_store: str = field(default_factory=lambda: os.getenv("VECTOR_STORE", "auto").strip().lower())
+    chroma_path: str = field(
+        default_factory=lambda: os.getenv("CHROMA_PATH", str(Path(__file__).resolve().parent.parent / "chroma"))
+    )
     # The SQLite database file. Created automatically the first time the backend starts.
     database_path: str = field(
         default_factory=lambda: os.getenv("DATABASE_PATH", str(Path(__file__).resolve().parent.parent / "notebook.db"))
