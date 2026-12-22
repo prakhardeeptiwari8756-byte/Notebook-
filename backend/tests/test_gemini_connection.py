@@ -15,7 +15,7 @@ from fastapi import HTTPException
 
 from app import db
 from app.ai import AIProviderError
-from app.ai.gemini_provider import ATTEMPTS, GeminiProvider
+from app.ai.gemini_provider import ATTEMPTS, CONNECT_SECONDS, GeminiProvider
 from app.ai.mock_provider import MockProvider
 from app.deps import provider_dep
 from app.main import app
@@ -81,16 +81,16 @@ def test_does_not_retry_a_problem_that_will_not_go_away(fake_gemini):
     assert len(calls) == 1
 
 
-def test_connects_from_an_ipv4_address(fake_gemini, monkeypatch):
-    real, sources = socket.create_connection, []
+def test_connects_over_ipv4_and_gives_up_on_a_silent_address_quickly(fake_gemini, monkeypatch):
+    real, seen = socket.create_connection, []
 
     def spy(address, timeout=None, source_address=None, **kwargs):
-        sources.append(source_address)
+        seen.append((timeout, source_address))
         return real(address, timeout, source_address, **kwargs)
 
     monkeypatch.setattr(socket, "create_connection", spy)
     assert make_provider().generate_text("hi") == "hello"
-    assert sources == [("0.0.0.0", 0)]
+    assert seen == [(CONNECT_SECONDS, ("0.0.0.0", 0))]
 
 
 def test_only_handwriting_uses_low_thinking(fake_gemini):

@@ -20,6 +20,8 @@ HANDWRITING_PROMPT = (
 # How long to wait for one Gemini reply, and how many times to try in total.
 TIMEOUT_SECONDS = 90
 ATTEMPTS = 3
+# Google's server has several addresses. How long to wait for each one to pick up.
+CONNECT_SECONDS = 4
 RETRY_WAIT_SECONDS = 2
 # Google's "try again later" replies: server error, overloaded, took too long.
 TEMPORARY_CODES = {500, 502, 503, 504}
@@ -42,6 +44,22 @@ def _with_retries(call):
                 raise
             log.warning("Gemini try %s of %s failed (%s). Trying again.", attempt, ATTEMPTS, exc)
             time.sleep(RETRY_WAIT_SECONDS * attempt)
+
+
+def _make_transport(ipv4_only: bool):
+    """The part that opens connections to Google's server."""
+    import httpx2
+
+    class QuickConnect(httpx2.HTTPTransport):
+        def handle_request(self, request):
+            # Some addresses may not answer on your network. Windows would wait about 21 seconds
+            # on each one, so we move on to the next address much sooner.
+            request.extensions["timeout"] = {**request.extensions.get("timeout", {}), "connect": CONNECT_SECONDS}
+            return super().handle_request(request)
+
+    # Addresses come in a new style (IPv6) and an old style (IPv4). "0.0.0.0" means
+    # "only connect from an IPv4 address", which skips IPv6.
+    return QuickConnect(local_address="0.0.0.0" if ipv4_only else None)
 
 
 class GeminiProvider(AIProvider):
@@ -76,16 +94,12 @@ class GeminiProvider(AIProvider):
 
     def _http_options(self):
         """How we connect to Google's server."""
-        import httpx2
         from google.genai import types
 
-        client_args = {}
-        if self._ipv4_only:
-            # Google's server has many addresses, in a new style (IPv6) and an old style (IPv4).
-            # If your network can't reach IPv6, Windows waits about 21 seconds on each of those
-            # before trying IPv4. "0.0.0.0" means "only connect from an IPv4 address".
-            client_args["transport"] = httpx2.HTTPTransport(local_address="0.0.0.0")
-        return types.HttpOptions(timeout=TIMEOUT_SECONDS * 1000, client_args=client_args)  # milliseconds
+        return types.HttpOptions(
+            timeout=TIMEOUT_SECONDS * 1000,  # in milliseconds
+            client_args={"transport": _make_transport(self._ipv4_only)},
+        )
 
     def _generate(self, contents, config=None) -> str:
         client = self._get_client()
