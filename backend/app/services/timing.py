@@ -19,7 +19,7 @@ def call_ai(feature: str, fn, *args, **kwargs):
         result = fn(*args, **kwargs)
     except AIProviderError as exc:
         ms = round((time.perf_counter() - start) * 1000)
-        db.log_ai_call(feature, ms, ok=False)
+        db.log_ai_call(feature, ms, ok=False, error=str(exc))
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     ms = round((time.perf_counter() - start) * 1000)
     db.log_ai_call(feature, ms, ok=True)

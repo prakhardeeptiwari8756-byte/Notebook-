@@ -24,6 +24,7 @@ def _build(name: str) -> AIProvider:
             model=settings.gemini_model,
             embed_model=settings.gemini_embed_model,
             ipv4_only=settings.gemini_ipv4_only,
+            handwriting_thinking=settings.handwriting_thinking,
         )
     if name == "mock":
         return MockProvider()

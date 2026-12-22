@@ -47,11 +47,13 @@ def _with_retries(call):
 class GeminiProvider(AIProvider):
     name = "gemini"
 
-    def __init__(self, api_key: str, model: str, embed_model: str, ipv4_only: bool = True):
+    def __init__(self, api_key: str, model: str, embed_model: str, ipv4_only: bool = True,
+                 handwriting_thinking: str = "low"):
         self._api_key = api_key
         self._model = model
         self._embed_model = embed_model
         self._ipv4_only = ipv4_only
+        self._handwriting_thinking = handwriting_thinking
         self._client = None
 
     @property
@@ -109,12 +111,22 @@ class GeminiProvider(AIProvider):
             raise AIProviderError("Gemini did not return valid JSON. Try again.") from exc
 
     def read_handwriting(self, image_bytes: bytes, mime_type: str = "image/png") -> str:
-        return self.describe_image(image_bytes, HANDWRITING_PROMPT, mime_type)
-
-    def describe_image(self, image_bytes: bytes, prompt: str, mime_type: str = "image/png") -> str:
         from google.genai import types
 
-        return self._generate([types.Part.from_bytes(data=image_bytes, mime_type=mime_type), prompt])
+        # Copying out words needs little reasoning, so we ask Gemini to think less and answer sooner.
+        config = None
+        if self._handwriting_thinking:
+            thinking = types.ThinkingConfig(thinking_level=self._handwriting_thinking)
+            config = types.GenerateContentConfig(thinking_config=thinking)
+        return self._ask_about_image(image_bytes, HANDWRITING_PROMPT, mime_type, config)
+
+    def describe_image(self, image_bytes: bytes, prompt: str, mime_type: str = "image/png") -> str:
+        return self._ask_about_image(image_bytes, prompt, mime_type)
+
+    def _ask_about_image(self, image_bytes: bytes, prompt: str, mime_type: str, config=None) -> str:
+        from google.genai import types
+
+        return self._generate([types.Part.from_bytes(data=image_bytes, mime_type=mime_type), prompt], config)
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         if not texts:

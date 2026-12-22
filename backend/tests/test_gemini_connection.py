@@ -11,12 +11,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import httpx
 import pytest
 import uvicorn
+from fastapi import HTTPException
 
+from app import db
 from app.ai import AIProviderError
 from app.ai.gemini_provider import ATTEMPTS, GeminiProvider
 from app.ai.mock_provider import MockProvider
 from app.deps import provider_dep
 from app.main import app
+from app.services.timing import call_ai
 
 REPLY = json.dumps({"candidates": [{"content": {"role": "model", "parts": [{"text": "hello"}]}}]}).encode()
 
@@ -28,8 +31,7 @@ def fake_gemini(monkeypatch):
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
-            self.rfile.read(int(self.headers["Content-Length"]))
-            calls.append(self.path)
+            calls.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
             step = plan.pop(0) if plan else 200
             if step == "drop":  # hang up without answering
                 self.close_connection = True
@@ -89,6 +91,30 @@ def test_connects_from_an_ipv4_address(fake_gemini, monkeypatch):
     monkeypatch.setattr(socket, "create_connection", spy)
     assert make_provider().generate_text("hi") == "hello"
     assert sources == [("0.0.0.0", 0)]
+
+
+def test_only_handwriting_uses_low_thinking(fake_gemini):
+    _, calls = fake_gemini
+    make_provider().read_handwriting(b"png")
+    make_provider().describe_image(b"png", "Explain this")
+    assert calls[0]["generationConfig"]["thinkingConfig"] == {"thinking_level": "LOW"}
+    assert "thinkingConfig" not in calls[1].get("generationConfig", {})
+
+
+def test_the_log_records_why_a_call_failed(tmp_path, monkeypatch):
+    monkeypatch.setattr(db.settings, "database_path", str(tmp_path / "old.db"))
+    with db.connect() as conn:  # a database made before the "error" column existed
+        conn.execute("CREATE TABLE ai_calls (id INTEGER PRIMARY KEY, feature TEXT, ms INTEGER, ok INTEGER, created_at TEXT)")
+        conn.execute("INSERT INTO ai_calls VALUES (1, 'handwriting', 5, 1, 'x')")
+    db.init_db()
+
+    def fail():
+        raise AIProviderError("Server disconnected")
+
+    with pytest.raises(HTTPException):
+        call_ai("handwriting", fail)
+    with db.connect() as conn:
+        assert [r["error"] for r in conn.execute("SELECT error FROM ai_calls ORDER BY id")] == [None, "Server disconnected"]
 
 
 @pytest.mark.parametrize("path", ["convert", "explain"])

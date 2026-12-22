@@ -98,11 +98,12 @@ CREATE TABLE IF NOT EXISTS ai_calls (
     feature     TEXT    NOT NULL,   -- 'handwriting', 'plan_day', 'ask'...
     ms          INTEGER NOT NULL,   -- milliseconds the AI took
     ok          INTEGER NOT NULL,   -- 1 worked, 0 failed
-    created_at  TEXT    NOT NULL
+    created_at  TEXT    NOT NULL,
+    error       TEXT                -- why it failed (empty when it worked)
 );
 """
 
-# Columns added after Day 2. A database made on Day 2 doesn't have them yet,
+# Columns added after Day 2. A database made earlier doesn't have them yet,
 # so init_db adds any that are missing. This is a tiny "migration".
 NEW_COLUMNS = {
     "pages": {
@@ -112,6 +113,7 @@ NEW_COLUMNS = {
         "last_written_day": "TEXT",  # your local date when you last wrote on it
         "text_checked": "INTEGER DEFAULT 0",  # 1 once you've read and fixed the AI's text
     },
+    "ai_calls": {"error": "TEXT"},
 }
 
 
@@ -240,8 +242,9 @@ def add_study_time(conn, day: str, notebook_id: int, seconds: int, page_id: int 
     )
 
 
-def log_ai_call(feature: str, ms: int, ok: bool) -> None:
+def log_ai_call(feature: str, ms: int, ok: bool, error: str | None = None) -> None:
     with connect() as conn:
         conn.execute(
-            "INSERT INTO ai_calls (feature, ms, ok, created_at) VALUES (?, ?, ?, ?)", (feature, ms, int(ok), now())
+            "INSERT INTO ai_calls (feature, ms, ok, created_at, error) VALUES (?, ?, ?, ?, ?)",
+            (feature, ms, int(ok), now(), error[:500] if error else None),
         )
