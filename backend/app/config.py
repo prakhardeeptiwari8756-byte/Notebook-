@@ -18,6 +18,14 @@ class Settings:
     gemini_embed_model: str = field(
         default_factory=lambda: os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001").strip()
     )
+    # How hard Gemini thinks when reading handwriting: low, medium or high. Empty = the model's default.
+    handwriting_thinking: str = field(
+        default_factory=lambda: os.getenv("HANDWRITING_THINKING", "low").strip().lower()
+    )
+    # Connect to Gemini over IPv4 only. Avoids minutes of waiting on networks with broken IPv6.
+    gemini_ipv4_only: bool = field(
+        default_factory=lambda: os.getenv("GEMINI_IPV4_ONLY", "true").strip().lower() != "false"
+    )
     # Where note vectors live: "auto" uses ChromaDB if it is installed, else SQLite.
     vector_store: str = field(default_factory=lambda: os.getenv("VECTOR_STORE", "auto").strip().lower())
     chroma_path: str = field(

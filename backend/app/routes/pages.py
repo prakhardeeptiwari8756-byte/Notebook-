@@ -115,13 +115,15 @@ def update_page(page_id: int, body: PageUpdate, provider: AIProvider | None = De
 
 
 @router.post("/pages/{page_id}/convert")
-async def convert_page(page_id: int, image: UploadFile = File(...), provider: AIProvider = Depends(provider_dep)):
+def convert_page(page_id: int, image: UploadFile = File(...), provider: AIProvider = Depends(provider_dep)):
     """Day 3. The browser draws the page into a PNG and uploads it here.
     We send the PNG to the AI, save the typed text on the page, and index it for Ask."""
     with db.connect() as conn:
         if not db.get_page(conn, page_id):
             raise HTTPException(status_code=404, detail="Page not found")
-    image_bytes = await image.read()
+    # A plain "def" (not "async def"): FastAPI runs it in a side thread, so saving and every
+    # other request keep working while we wait for the AI.
+    image_bytes = image.file.read()
     if len(image_bytes) > 15 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="The page image is too big (over 15 MB).")
     text, ms = call_ai("handwriting", provider.read_handwriting, image_bytes, image.content_type or "image/png")
