@@ -24,13 +24,15 @@ example if it helps. If it is maths or a formula, show one short worked step.
 
 
 @router.post("/explain")
-async def explain(
+def explain(
     image: UploadFile = File(...),
     page_id: int | None = Form(default=None),
     question: str = Form(default=""),
     provider: AIProvider = Depends(provider_dep),
 ):
-    image_bytes = await image.read()
+    # A plain "def" (not "async def"): FastAPI runs it in a side thread, so saving and every
+    # other request keep working while we wait for the AI.
+    image_bytes = image.file.read()
     if not image_bytes:
         raise HTTPException(status_code=400, detail="The image is empty.")
     context = ""

@@ -1,7 +1,11 @@
 """Gemini engine, the default. Uses Google's official `google-genai` SDK."""
 import json
+import logging
+import time
 
 from .base import AIProvider, AIProviderError
+
+log = logging.getLogger(__name__)
 
 HANDWRITING_PROMPT = (
     "This image is a page from a student's handwritten notebook. "
@@ -13,13 +17,41 @@ HANDWRITING_PROMPT = (
 )
 
 
+# How long to wait for one Gemini reply, and how many times to try in total.
+TIMEOUT_SECONDS = 90
+ATTEMPTS = 3
+RETRY_WAIT_SECONDS = 2
+# Google's "try again later" replies: server error, overloaded, took too long.
+TEMPORARY_CODES = {500, 502, 503, 504}
+
+
+def _is_temporary(exc: Exception) -> bool:
+    """True for problems that often go away on a second try. A wrong key, for example, does not."""
+    import httpx2  # the library Google's SDK uses to talk to its server
+
+    return isinstance(exc, httpx2.TransportError) or getattr(exc, "code", None) in TEMPORARY_CODES
+
+
+def _with_retries(call):
+    """Run call(). If the connection drops or Gemini is overloaded, wait a moment and try again."""
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            return call()
+        except Exception as exc:
+            if attempt == ATTEMPTS or not _is_temporary(exc):
+                raise
+            log.warning("Gemini try %s of %s failed (%s). Trying again.", attempt, ATTEMPTS, exc)
+            time.sleep(RETRY_WAIT_SECONDS * attempt)
+
+
 class GeminiProvider(AIProvider):
     name = "gemini"
 
-    def __init__(self, api_key: str, model: str, embed_model: str):
+    def __init__(self, api_key: str, model: str, embed_model: str, ipv4_only: bool = True):
         self._api_key = api_key
         self._model = model
         self._embed_model = embed_model
+        self._ipv4_only = ipv4_only
         self._client = None
 
     @property
@@ -37,13 +69,28 @@ class GeminiProvider(AIProvider):
         if self._client is None:
             from google import genai  # imported lazily so tests don't need it
 
-            self._client = genai.Client(api_key=self._api_key)
+            self._client = genai.Client(api_key=self._api_key, http_options=self._http_options())
         return self._client
+
+    def _http_options(self):
+        """How we connect to Google's server."""
+        import httpx2
+        from google.genai import types
+
+        client_args = {}
+        if self._ipv4_only:
+            # Google's server has many addresses, in a new style (IPv6) and an old style (IPv4).
+            # If your network can't reach IPv6, Windows waits about 21 seconds on each of those
+            # before trying IPv4. "0.0.0.0" means "only connect from an IPv4 address".
+            client_args["transport"] = httpx2.HTTPTransport(local_address="0.0.0.0")
+        return types.HttpOptions(timeout=TIMEOUT_SECONDS * 1000, client_args=client_args)  # milliseconds
 
     def _generate(self, contents, config=None) -> str:
         client = self._get_client()
         try:
-            response = client.models.generate_content(model=self._model, contents=contents, config=config)
+            response = _with_retries(
+                lambda: client.models.generate_content(model=self._model, contents=contents, config=config)
+            )
         except Exception as exc:  # the SDK raises several error types
             raise AIProviderError(f"Gemini error: {exc}") from exc
         return (response.text or "").strip()
@@ -74,7 +121,7 @@ class GeminiProvider(AIProvider):
             return []
         client = self._get_client()
         try:
-            response = client.models.embed_content(model=self._embed_model, contents=texts)
+            response = _with_retries(lambda: client.models.embed_content(model=self._embed_model, contents=texts))
         except Exception as exc:
             raise AIProviderError(f"Gemini embedding error: {exc}") from exc
         return [list(e.values) for e in response.embeddings]
